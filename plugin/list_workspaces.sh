@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+# -----------------------------
+# Environment & output
+# -----------------------------
 ROOT_DIR=${PLUGIN_REPO_ROOT:-/harness}
 ENVIRONMENT=${PLUGIN_ENVIRONMENT:-sandbox}
 OUT_DIR="/harness/plugin-output"
@@ -21,7 +24,6 @@ echo
 # -----------------------------
 # 1. Desired workspaces (from TF)
 # -----------------------------
-
 grep -R 'name *= *"' "$WORKSPACE_DIR" \
   | sed 's/.*name *= *"\(.*\)".*/\1/' \
   | sort -u \
@@ -34,9 +36,9 @@ echo
 # -----------------------------
 # 2. Existing IaCM workspaces (API)
 # -----------------------------
-
 echo "🌐 Fetching existing IaCM workspaces from Harness..."
 
+# Make sure curl + jq are available in your Dockerfile
 curl -s \
   -H "x-api-key: $API_KEY" \
   "https://app.harness.io/v1/iacm/workspaces?accountIdentifier=$ACCOUNT_ID&orgIdentifier=$ORG_ID&projectIdentifier=$PROJECT_ID" \
@@ -51,7 +53,6 @@ echo
 # -----------------------------
 # 3. Compare
 # -----------------------------
-
 echo "➖ Comparing desired vs existing..."
 echo
 
@@ -66,10 +67,13 @@ echo
 # -----------------------------
 # 4. JSON summary (future-proof)
 # -----------------------------
+# Convert plain text to JSON arrays for jq
+DESIRED_JSON=$(jq -R -s -c 'split("\n")[:-1]' "$OUT_DIR/desired_workspaces.txt")
+EXISTING_JSON=$(jq -R -s -c 'split("\n")[:-1]' "$OUT_DIR/existing_workspaces.txt")
 
 jq -n \
-  --slurpfile desired "$OUT_DIR/desired_workspaces.txt" \
-  --slurpfile existing "$OUT_DIR/existing_workspaces.txt" \
+  --argjson desired "$DESIRED_JSON" \
+  --argjson existing "$EXISTING_JSON" \
   '{
     desired: $desired,
     existing: $existing,
@@ -78,3 +82,4 @@ jq -n \
 
 echo "📄 Diff written to:"
 echo "   $OUT_DIR/workspace_diff.json"
+echo
